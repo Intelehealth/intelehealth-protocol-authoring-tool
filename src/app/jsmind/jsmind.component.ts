@@ -74,7 +74,7 @@ export class JsmindComponent implements OnInit, AfterViewInit, OnDestroy {
   isShown: boolean = false;
   clipboard: IMindMapData | null = null;
   private ready: Promise<void> = Promise.resolve();
-  private autosaveTimer: any;
+  private autosaveTimer?: ReturnType<typeof setTimeout>;
   private draftWarningShown = false;
   private draftDirty = false;
   private mapShown = false;

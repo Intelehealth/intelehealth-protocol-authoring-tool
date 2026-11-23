@@ -78,3 +78,71 @@ describe('WorkspaceService', () => {
     expect(workspace.restoreDraft()).toBeFalse();
   });
 });
+
+describe('WorkspaceService (sync with the editor, labels, storage failures)', () => {
+  let workspace: WorkspaceService;
+  let files: FileService;
+
+  beforeEach(() => {
+    localStorage.removeItem(WORKSPACE_DRAFT_KEY);
+    TestBed.configureTestingModule({});
+    workspace = TestBed.inject(WorkspaceService);
+    files = TestBed.inject(FileService);
+  });
+
+  afterEach(() => localStorage.removeItem(WORKSPACE_DRAFT_KEY));
+
+  it('copies the live map, tab label and zoom back into the active page', () => {
+    workspace.loadFromHealthData([{ id: 'ID_1', text: 'Fever', options: [] }]);
+    const liveMap = {
+      get_data: () => ({ data: { id: 'ID_1', topic: '<span class="node-index-badge">3</span> Cough', index: 3 } }),
+      view: { actualZoom: 1.5 },
+    };
+    workspace.snapshotActive(liveMap);
+    expect(workspace.active?.label).toBe('Cough');
+    expect(workspace.active?.zoom).toBe(1.5);
+    expect(workspace.active?.mind.topic).toContain('Cough');
+  });
+
+  it('keeps the page unchanged when the map has no data yet', () => {
+    workspace.loadFromHealthData([{ id: 'ID_1', text: 'Fever', options: [] }]);
+    workspace.snapshotActive({ get_data: () => ({}) });
+    expect(workspace.active?.label).toBe('Fever');
+  });
+
+  it('labels a page with a blank root as Untitled', () => {
+    workspace.loadFromHealthData([{ id: 'ID_1', text: '', options: [] }]);
+    expect(workspace.active?.label).toBe('Untitled 1');
+  });
+
+  it('starts with one blank page when a file has no pages', () => {
+    workspace.loadFromHealthData(files.parseFileContent({ version: 1, pages: [] }));
+    expect(workspace.pages.length).toBe(1);
+    expect(workspace.active?.label).toBe('New Protocol');
+  });
+
+  it('builds the jsMind payload for a page', () => {
+    workspace.loadFromHealthData([{ id: 'ID_1', text: 'Fever', options: [] }]);
+    const payload = workspace.toMindPayload(workspace.pages[0]);
+    expect(payload.format).toBe('node_tree');
+    expect(payload.data).toBe(workspace.pages[0].mind);
+  });
+
+  it('reports a failed draft save instead of throwing', () => {
+    workspace.loadFromHealthData([{ id: 'ID_1', text: 'Fever', options: [] }]);
+    spyOn(Storage.prototype, 'setItem').and.throwError('quota exceeded');
+    expect(workspace.saveDraft()).toBeFalse();
+  });
+
+  it('ignores a draft written by a different version', () => {
+    localStorage.setItem(
+      WORKSPACE_DRAFT_KEY,
+      JSON.stringify({ version: 99, activeId: 'p', pages: [{ id: 'p', mind: { topic: 'x' }, label: 'x' }] })
+    );
+    expect(workspace.hasDraft()).toBeFalse();
+  });
+
+  it('rejects a file that is not valid JSON', async () => {
+    await expectAsync(files.readFile(new File(['not json'], 'bad.json'))).toBeRejected();
+  });
+});
