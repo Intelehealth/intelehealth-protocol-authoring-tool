@@ -1,5 +1,10 @@
-<app-modaldialog title="Edit Data">
+<app-modaldialog
+  title="Edit Data"
+  [floating]="true"
+  (layoutChanging)="form.closeOverlays()"
+>
   <app-edithealthdata
+    #form
     [healthdata]="healthdata"
     [ancestorPath]="ancestorPath"
     [childTopics]="childTopics"

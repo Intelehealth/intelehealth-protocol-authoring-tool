@@ -1,0 +1,52 @@
+.modal-header {
+  flex: 0 0 auto;
+}
+
+.floating-header {
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+
+.floating-header.dragging {
+  cursor: grabbing;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 0.9rem;
+}
+
+.header-actions .btn-close {
+  /* The standard close button has an auto left margin; the wrapper handles that now. */
+  margin: -0.5rem -0.5rem -0.5rem 0;
+}
+
+.btn-minimize {
+  padding: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 0;
+  background: transparent;
+  color: #000;
+  opacity: 0.5;
+  font-size: 1.1rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-minimize:hover,
+.btn-minimize:focus-visible {
+  opacity: 0.85;
+}
+
+.floating-body {
+  /* Fills the window under the header and scrolls inside it. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}

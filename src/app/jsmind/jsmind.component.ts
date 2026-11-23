@@ -3,7 +3,7 @@ import { IHealthData } from '../Interfaces/ihealth-data';
 import { IMindMapData } from '../Interfaces/mindmap-interface';
 import { MindmapService } from '../services/mindmap.service';
 import { Result, Ok, Err } from '@sniptt/monads';
-import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { NgbActiveModal, NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { ModaldialogComponent } from '../modaldialog/modaldialog.component';
 import { ModaladdhealthdataComponent } from '../modaladdhealthdata/modaladdhealthdata.component';
 import { ModaledithealthdataComponent } from '../modaledithealthdata/modaledithealthdata.component';
@@ -63,6 +63,7 @@ export class JsmindComponent implements OnInit {
   isNew: boolean = true;
   file?: any;
   mindMap: any;
+  private editModal?: NgbModalRef;
   title = 'Mindmap-SPA';
   isShown: boolean = false;
   clipboard: IMindMapData | null = null;
@@ -192,12 +193,25 @@ export class JsmindComponent implements OnInit {
       return;
     }
 
+    // Only one floating edit popup at a time: bring the existing one back.
+    if (this.editModal) {
+      this.editModal.componentInstance.restore();
+      return;
+    }
+
     const originalHavingNestedQuestion = selectedNode.data?.having_nested_question;
 
+    // Floating popup: no backdrop so the mind map stays usable, and no
+    // Esc-to-close so a stray key press can't discard unsaved edits.
     let modal = this._modalService.open(ModaledithealthdataComponent, {
-      backdrop: true,
+      backdrop: false,
+      keyboard: false,
       size: 'xl',
+      windowClass: 'floating-modal',
     });
+    this.editModal = modal;
+    const clearEditModal = () => (this.editModal = undefined);
+    modal.result.then(clearEditModal, clearEditModal);
 
     const strippedTopic = selectedNode.topic.replace(/<[^>]*>/g, '').trim();
     const nodeIndex = selectedNode.data?.index;
@@ -211,7 +225,14 @@ export class JsmindComponent implements OnInit {
     modal.componentInstance.parentLanguage = this.parentLanguage(selectedNode);
     modal.componentInstance.childLanguages = this.childLanguages(selectedNode);
     modal.result.then(async (res: IMindMapData) => {
+      this.editModal = undefined;
       if (res) {
+        // The user may have selected another node (or removed this one)
+        // while the popup was open, so always save to the node it was opened for.
+        if (!this.mindMap.get_node(selectedNode.id)) {
+          this._alertService.showAlert('The node being edited no longer exists, so the changes were not saved.');
+          return;
+        }
         if (
           originalHavingNestedQuestion !== false &&
           res.having_nested_question === false &&
@@ -230,7 +251,7 @@ export class JsmindComponent implements OnInit {
             }
           }
         }
-        let isEdit = this.editNode(res);
+        let isEdit = this.editNode(res, selectedNode);
         if (isEdit.isErr()) {
           this._alertService.showAlert(isEdit.unwrapErr());
         }
@@ -248,8 +269,8 @@ export class JsmindComponent implements OnInit {
     this.mindMap.add_node(selectedNode, mmData.id, this.getDisplayTopic(mmData), this.getMindmapAdditionalData(mmData));
     return Ok('Node Added');
   }
-  editNode(mmData: IMindMapData): Result<string, string> {
-    let selectedNode = this.mindMap.get_selected_node();
+  editNode(mmData: IMindMapData, node?: any): Result<string, string> {
+    let selectedNode = node ?? this.mindMap.get_selected_node();
     if (!selectedNode) return Err('Please Select Node');
     this.mindMap.update_node(selectedNode.id, this.getDisplayTopic(mmData));
     selectedNode.data = this.getMindmapAdditionalData(mmData);

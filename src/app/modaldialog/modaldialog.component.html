@@ -1,13 +1,34 @@
-<div class="modal-header">
+<!-- Same header as the standard dialog; floating dialogs add a minimize
+     button and let the header be dragged. -->
+<div
+  class="modal-header"
+  [class.floating-header]="floating"
+  [class.dragging]="dragging"
+  (pointerdown)="onDragStart($event)"
+>
   <h4 class="modal-title" id="modal-title">{{ title }}</h4>
-  <button
-    type="button"
-    class="btn-close"
-    aria-describedby="modal-title"
-    (click)="modal.close()"
-    title="Close"
-  ></button>
+  <div class="header-actions">
+    <button
+      type="button"
+      class="btn-minimize"
+      *ngIf="floating"
+      (click)="toggleMinimize()"
+      [title]="minimized ? 'Restore' : 'Minimize'"
+      [attr.aria-label]="minimized ? 'Restore' : 'Minimize'"
+    >
+      <i class="bi" [ngClass]="minimized ? 'bi-window-stack' : 'bi-dash-lg'"></i>
+    </button>
+    <button
+      type="button"
+      class="btn-close"
+      aria-describedby="modal-title"
+      (click)="modal.close()"
+      title="Close"
+    ></button>
+  </div>
 </div>
-<div class="modal-body">
+
+<!-- [hidden] (not *ngIf) so form state is kept while minimized -->
+<div class="modal-body" [class.floating-body]="floating" [hidden]="minimized">
   <ng-content></ng-content>
 </div>

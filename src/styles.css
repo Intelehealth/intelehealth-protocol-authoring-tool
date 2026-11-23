@@ -416,3 +416,51 @@ jmexpander:hover{
     }
   }
 }
+
+
+/* ── Floating window modal ─────────────────────────────────
+   The modal window covers the whole screen, so let clicks fall
+   through to the mind map and only capture them on the window itself.
+   Position and size are set inline by ModaldialogComponent. */
+.floating-modal {
+  pointer-events: none;
+  overflow: hidden !important;
+}
+
+.floating-modal .modal-dialog {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 420px;
+  min-height: 240px;
+  overflow: hidden;
+  resize: both;
+  border-radius: 0.3rem;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3), 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+/* The component hosts sit between .modal-content and the title bar/body. */
+.floating-modal .modal-content,
+.floating-modal app-modaledithealthdata,
+.floating-modal app-modaldialog {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.floating-modal .modal-content {
+  /* keep the standard modal border/radius; the dialog supplies the shadow */
+  height: 100%;
+}
+
+/* Minimized: a small title-bar chip, no resize handle. */
+.floating-modal .modal-dialog.floating-minimized {
+  min-width: 0;
+  min-height: 0;
+  resize: none;
+}
+
+.floating-modal .modal-dialog.floating-minimized .modal-header {
+  border-bottom: 0;
+}
