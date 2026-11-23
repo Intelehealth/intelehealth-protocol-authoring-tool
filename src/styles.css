@@ -441,6 +441,7 @@ jmexpander:hover{
 
 /* The component hosts sit between .modal-content and the title bar/body. */
 .floating-modal .modal-content,
+.floating-modal app-modaladdhealthdata,
 .floating-modal app-modaledithealthdata,
 .floating-modal app-modaldialog {
   display: flex;
@@ -463,4 +464,45 @@ jmexpander:hover{
 
 .floating-modal .modal-dialog.floating-minimized .modal-header {
   border-bottom: 0;
+}
+
+/* ── Compact form fields in the Add / Edit popups ───────────
+   Bootstrap's floating-label fields are 3.5rem tall; inside the small
+   floating window use a slimmer field and tighter spacing. The rules are
+   scoped to .floating-modal so no other form in the app is affected. */
+.floating-modal .form-floating > .form-control,
+.floating-modal .form-floating > .form-select {
+  height: calc(2.6rem + 2px);
+  min-height: calc(2.6rem + 2px);
+  font-size: 0.875rem;
+  line-height: 1.2;
+}
+
+.floating-modal .form-floating > .form-control,
+.floating-modal .form-floating > .form-control:focus,
+.floating-modal .form-floating > .form-control:not(:placeholder-shown),
+.floating-modal .form-floating > .form-select {
+  padding: 1.15rem 0.6rem 0.25rem;
+}
+
+.floating-modal .form-floating > label {
+  padding: 0.55rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.floating-modal .form-floating > .form-control:focus ~ label,
+.floating-modal .form-floating > .form-control:not(:placeholder-shown) ~ label,
+.floating-modal .form-floating > .form-select ~ label {
+  transform: scale(0.8) translateY(-0.5rem) translateX(0.15rem);
+}
+
+.floating-modal .form-floating.mb-3,
+.floating-modal .row.mb-3 {
+  margin-bottom: 0.5rem !important;
+}
+
+.floating-modal h6,
+.floating-modal hr {
+  margin-top: 0.25rem;
+  margin-bottom: 0.5rem;
 }

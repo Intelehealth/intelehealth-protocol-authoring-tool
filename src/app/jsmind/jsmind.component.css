@@ -1,14 +1,30 @@
+/* The editor fills the viewport: the header takes the height it needs and the
+   mind map container gets all of the rest. jsMind's own panel
+   (.jsmind-inner, height: 100%) is then the only scroll area, in both
+   directions, and it ends exactly at the bottom of the window. */
+:host {
+  display: block;
+  height: 100vh;
+}
+
+.editor-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
 #jsmind_container {
-    float: left;
-    width: 100%;
-    height: 800px;
-  }
+  flex: 1 1 auto;
+  min-height: 0; /* let the flex item shrink so the panel scrolls instead of the page */
+  width: 100%;
+}
 
 .navbar-buttons{
   border: unset;
   color: white;
   font-weight: 600;
-  padding: 10px;
+  font-size: 0.875rem;
+  padding: 4px 8px;
 }
 
 .navbar-buttons:hover{
@@ -17,4 +33,60 @@
 
 .navbar{
   background-color: #2E1E91;
+}
+
+.app-header {
+  flex: 0 0 auto;
+  padding: 0;
+}
+
+.page-tabs {
+  border-bottom: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+
+.page-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  white-space: nowrap;
+  color: white;
+  font-weight: 600;
+  font-size: 0.875rem;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.page-tab:hover {
+  background: #4B39B7;
+  color: white;
+}
+
+.page-tab.active {
+  background: white;
+  color: #2E1E91;
+}
+
+.page-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.page-tab-close {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  padding: 0 2px;
+  opacity: 0.7;
+}
+
+.page-tab-close:hover {
+  opacity: 1;
 }

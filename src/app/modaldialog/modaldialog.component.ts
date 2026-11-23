@@ -115,9 +115,9 @@ export class ModaldialogComponent implements OnInit, AfterViewInit, OnDestroy {
     return this.host.nativeElement.closest('.modal-dialog');
   }
 
-  /** Bottom edge of the fixed top toolbar, so the window never covers it. */
+  /** Bottom edge of the top toolbar (the editor's .app-header), so the window never covers it. */
   private get topInset(): number {
-    const nav = document.querySelector('.navbar.fixed-top');
+    const nav = document.querySelector('.navbar.app-header');
     return nav ? Math.round(nav.getBoundingClientRect().bottom) : 0;
   }
 
@@ -208,8 +208,9 @@ export class ModaldialogComponent implements OnInit, AfterViewInit, OnDestroy {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const top = this.topInset;
-    const w = Math.min(1100, vw - 32);
-    const h = Math.min(Math.round(vh * 0.8), vh - top - 24);
+    // Compact by default; the user can still drag the corner to enlarge it.
+    const w = Math.min(760, vw - 32);
+    const h = Math.min(Math.round(vh * 0.7), vh - top - 24);
     return this.clampRect({
       x: Math.round((vw - w) / 2),
       y: top + 12,

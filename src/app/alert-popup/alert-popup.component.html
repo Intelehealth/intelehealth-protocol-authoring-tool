@@ -26,10 +26,10 @@
 
   <ng-container *ngIf="type === 'confirm'">
     <button type="button" class="btn popup-btn popup-btn--cancel" (click)="modal.dismiss(false)">
-      Cancel
+      {{ cancelLabel }}
     </button>
     <button type="button" class="btn popup-btn popup-btn--confirm" (click)="modal.close(true)">
-      <i class="bi bi-trash me-1"></i> Yes, Delete
+      <i class="bi me-1" [ngClass]="confirmIcon"></i> {{ confirmLabel }}
     </button>
   </ng-container>
 </div>

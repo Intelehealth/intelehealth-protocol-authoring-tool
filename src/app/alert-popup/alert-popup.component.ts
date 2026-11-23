@@ -10,6 +10,10 @@ export class AlertPopupComponent {
   @Input() message: string = '';
   @Input() title: string = 'Alert';
   @Input() type: 'alert' | 'confirm' = 'alert';
+  // Confirm buttons default to the delete wording used by the existing callers.
+  @Input() confirmLabel: string = 'Yes, Delete';
+  @Input() confirmIcon: string = 'bi-trash';
+  @Input() cancelLabel: string = 'Cancel';
 
   constructor(public modal: NgbActiveModal) {}
 }

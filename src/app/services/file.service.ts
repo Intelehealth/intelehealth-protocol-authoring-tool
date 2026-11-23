@@ -45,29 +45,48 @@ export class FileService {
   globalData: IHealthData = {
     text: '',
   };
+  /** Protocols of the last opened file: one per workspace page. */
+  globalPages: IHealthData[] = [];
   constructor() {}
   public readFile(file: File): Promise<IHealthData> {
     var reader = new FileReader();
-    let data: IHealthData = { text: '' };
     return new Promise<IHealthData>((resolve, reject) => {
-      try {
-        reader.onload = () => {
-          //console.log(reader.result);
+      reader.onload = () => {
+        try {
           if (reader.result) {
-            let data = JSON.parse(reader.result?.toString());
-            this.globalData = this.getHealthData(data);
+            const data = JSON.parse(reader.result.toString());
+            this.globalPages = this.parseFileContent(data);
+            this.globalData = this.globalPages[0];
             resolve(this.globalData);
+          } else {
+            reject(new Error('The file is empty'));
           }
-        };
-        reader.readAsText(file);
-      } catch (e) {
-        return reject(e);
-      }
+        } catch (e) {
+          reject(e);
+        }
+      };
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(file);
     });
+  }
+
+  /**
+   * A workspace file is { version, pages: [protocol, ...] }. Anything else is a
+   * legacy single-protocol file and becomes a one-page workspace.
+   */
+  public parseFileContent(data: any): IHealthData[] {
+    if (data && Array.isArray(data.pages)) {
+      return data.pages.map((p: any) => this.getHealthData(p));
+    }
+    return [this.getHealthData(data)];
   }
 
   public getdata(): IHealthData {
     return this.globalData;
+  }
+
+  public getPages(): IHealthData[] {
+    return this.globalPages;
   }
   private getHealthData(data: any): IHealthData {
     let item: any = {

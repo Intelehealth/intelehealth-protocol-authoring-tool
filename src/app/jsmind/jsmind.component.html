@@ -1,6 +1,6 @@
-<div class="">
-  <nav class="navbar navbar-default fixed-top">
-    <div class="row p-2 w-100">
+<div class="editor-shell">
+  <nav class="navbar navbar-default app-header">
+    <div class="row p-1 w-100 mx-0">
       <!--<div class="col-3">
         <div class="input-group mb-5">
           <input
@@ -16,7 +16,7 @@
         <button
           type="button"
           id="btnAdd"
-          class="btn navbar-buttons me-3"
+          class="btn navbar-buttons me-1"
           (click)="addShow()"
         >
           Add Child node
@@ -24,7 +24,7 @@
         <button
           type="button"
           id="btnEdit"
-          class="btn navbar-buttons me-3"
+          class="btn navbar-buttons me-1"
           (click)="editNodeData()"
         >
           Edit attributes
@@ -32,7 +32,7 @@
         <button
           type="button"
           id="btnDelete"
-          class="btn navbar-buttons me-3"
+          class="btn navbar-buttons me-1"
           (click)="deleteNode()"
         >
           Delete node
@@ -40,7 +40,7 @@
         <button
           type="button"
           id="btnCopy"
-          class="btn navbar-buttons me-3"
+          class="btn navbar-buttons me-1"
           (click)="copyNode()"
         >
           <i class="bi bi-clipboard"></i> Copy node
@@ -48,7 +48,7 @@
         <button
           type="button"
           id="btnPaste"
-          class="btn navbar-buttons me-3"
+          class="btn navbar-buttons me-1"
           (click)="pasteNode()"
           [disabled]="!clipboard"
         >
@@ -57,7 +57,7 @@
         <button
           type="button"
           id="btnJson"
-          class="btn navbar-buttons me-3"
+          class="btn navbar-buttons me-1"
           (click)="getJsonData()"
         >
           Download JSON
@@ -65,23 +65,23 @@
         <button
           type="button"
           id="btnFhir"
-          class="btn navbar-buttons me-3"
+          class="btn navbar-buttons me-1"
           (click)="getFhirData()"
         >
           Download FHIR
         </button>
-        <button class="btn navbar-buttons me-3" (click)="zoomin()">
+        <button class="btn navbar-buttons me-1" (click)="zoomin()">
           <i class="bi bi-zoom-in"></i>
           Zoom in
         </button>
-        <button class="btn navbar-buttons me-3" (click)="zoomout()">
+        <button class="btn navbar-buttons me-1" (click)="zoomout()">
           <i class="bi bi-zoom-out"></i>
           Zoom out
         </button>
         <button
           type="button"
           id="btnExpand"
-          class="btn navbar-buttons me-3"
+          class="btn navbar-buttons me-1"
           (click)="expandNode()"
         >
           Expand node
@@ -89,22 +89,66 @@
         <button
           type="button"
           id="btnCollapse"
-          class="btn navbar-buttons me-3"
+          class="btn navbar-buttons me-1"
           (click)="collapseNode()"
         >
           Collapse node
         </button>
         <button
+          *ngIf="showFieldGuide"
           type="button"
           id="btnFieldGuide"
-          class="btn navbar-buttons me-3"
+          class="btn navbar-buttons me-1"
           (click)="openFieldGuide()"
           title="View plain-language descriptions of all form fields"
         >
           <i class="bi bi-book me-1"></i>Field Guide
         </button>
       </div>
+      <div class="col-12 mt-1">
+        <ul class="nav nav-tabs page-tabs" role="tablist">
+          <li
+            class="nav-item"
+            role="presentation"
+            *ngFor="let page of workspace.pages; trackBy: trackPage"
+          >
+            <div
+              class="nav-link page-tab"
+              role="tab"
+              tabindex="0"
+              [class.active]="page.id === workspace.activeId"
+              [attr.aria-selected]="page.id === workspace.activeId"
+              [title]="page.label"
+              (click)="selectPage(page)"
+              (keydown.enter)="selectPage(page)"
+            >
+              <span class="page-tab-label">{{ page.label }}</span>
+              <button
+                *ngIf="workspace.pages.length > 1"
+                type="button"
+                class="page-tab-close"
+                aria-label="Close page"
+                title="Close page"
+                (click)="closePage(page, $event)"
+              >
+                &times;
+              </button>
+            </div>
+          </li>
+          <li class="nav-item">
+            <button
+              type="button"
+              id="btnAddPage"
+              class="nav-link page-tab page-tab-add"
+              title="Add a new page"
+              (click)="addPage()"
+            >
+              <i class="bi bi-plus-lg"></i>
+            </button>
+          </li>
+        </ul>
+      </div>
     </div>
   </nav>
-  <div class="row pt-5" id="jsmind_container"></div>
+  <div id="jsmind_container"></div>
 </div>
