@@ -20,7 +20,11 @@ export class AlertService {
     return modal.result.then(() => {}).catch(() => {});
   }
 
-  showConfirm(message: string, title: string = 'Confirm'): Promise<boolean> {
+  showConfirm(
+    message: string,
+    title: string = 'Confirm',
+    labels?: { confirm?: string; cancel?: string; icon?: string }
+  ): Promise<boolean> {
     const modal = this.modalService.open(AlertPopupComponent, {
       centered: true,
       modalDialogClass: 'alert-modal-dialog',
@@ -29,6 +33,9 @@ export class AlertService {
     modal.componentInstance.message = message;
     modal.componentInstance.title = title;
     modal.componentInstance.type = 'confirm';
+    if (labels?.confirm) modal.componentInstance.confirmLabel = labels.confirm;
+    if (labels?.cancel) modal.componentInstance.cancelLabel = labels.cancel;
+    if (labels?.icon !== undefined) modal.componentInstance.confirmIcon = labels.icon;
     return modal.result.then(() => true).catch(() => false);
   }
 }

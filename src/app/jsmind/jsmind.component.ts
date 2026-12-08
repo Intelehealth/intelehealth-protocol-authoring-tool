@@ -1,9 +1,9 @@
-import { Component, OnInit, AfterViewInit, HostListener } from '@angular/core';
+import { Component, OnInit, AfterViewInit, OnDestroy, HostListener } from '@angular/core';
 import { IHealthData } from '../Interfaces/ihealth-data';
 import { IMindMapData } from '../Interfaces/mindmap-interface';
 import { MindmapService } from '../services/mindmap.service';
 import { Result, Ok, Err } from '@sniptt/monads';
-import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { NgbActiveModal, NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { ModaldialogComponent } from '../modaldialog/modaldialog.component';
 import { ModaladdhealthdataComponent } from '../modaladdhealthdata/modaladdhealthdata.component';
 import { ModaledithealthdataComponent } from '../modaledithealthdata/modaledithealthdata.component';
@@ -12,6 +12,9 @@ import { FileService } from '../services/file.service';
 import { FhirService } from '../services/fhir.service';
 import { AlertService } from '../services/alert.service';
 import { Router } from '@angular/router';
+import { take } from 'rxjs/operators';
+import { WorkspaceService } from '../services/workspace.service';
+import { WorkspacePage } from '../Interfaces/workspace';
 declare var jsMind: any;
 const options = {
   container: 'jsmind_container',
@@ -59,14 +62,24 @@ const options = {
   templateUrl: './jsmind.component.html',
   styleUrls: ['./jsmind.component.css'],
 })
-export class JsmindComponent implements OnInit {
+export class JsmindComponent implements OnInit, AfterViewInit, OnDestroy {
   isNew: boolean = true;
   file?: any;
   mindMap: any;
+  /** The open floating Add / Edit node popup, if any (only one at a time). */
+  private floatingModal?: NgbModalRef;
+  /** The Field Guide toolbar button is hidden for now; set to true to show it again. */
+  showFieldGuide = false;
   title = 'Mindmap-SPA';
   isShown: boolean = false;
   clipboard: IMindMapData | null = null;
+  private ready: Promise<void> = Promise.resolve();
+  private autosaveTimer?: ReturnType<typeof setTimeout>;
+  private draftWarningShown = false;
+  private draftDirty = false;
+  private mapShown = false;
   @HostListener('window:beforeunload', ['$event']) unloadHandler(event: Event) {
+    this.flushAutosave();
     event.returnValue = false; // triggers the browser's native "leave page?" dialog
   }
   constructor(
@@ -75,7 +88,8 @@ export class JsmindComponent implements OnInit {
     private _fileService: FileService,
     private _fhirService: FhirService,
     private _alertService: AlertService,
-    private _router: Router
+    private _router: Router,
+    public workspace: WorkspaceService
   ) {
     let show = this._router.getCurrentNavigation()?.extras.state;
     if (show) {
@@ -85,34 +99,137 @@ export class JsmindComponent implements OnInit {
 
   ngOnInit() {
     this.mindMap = new jsMind(options);
+    // Auto-save the workspace draft whenever the map is edited.
+    this.mindMap.add_event_listener((type: number) => {
+      if (type === jsMind.event_type.edit) this.scheduleAutosave();
+      if (type === jsMind.event_type.resize) this.syncZoomOrigin();
+    });
+    // Pages are set up before the first render; only the jsMind canvas needs the view.
+    this.ready = this.initWorkspace();
   }
   ngAfterViewInit() {
-    if (this.isNew) {
-      this.dataService.$data.subscribe((data) => {
-        var mind = {
-          meta: {
-            name: 'sample',
-            // author: 'hizzgdev@163.com',
-            // version: '0.2',EB9357
-          },
-          format: 'node_tree',
-          data: data
-        };
-        this.mindMap.show(mind);
-      });
-    } else {
-      let data = this._fileService.getdata();
-      let mmData = this.dataService.getMindMapData(data);
-      var mind = {
-        meta: {
-          name: 'sample',
-          // author: 'hizzgdev@163.com',
-          // version: '0.2',EB9357
-        },
-        format: 'node_tree',
-        data: mmData,
-      };
-      this.mindMap.show(mind);
+    this.ready.then(() => this.showActivePage());
+  }
+  ngOnDestroy() {
+    this.flushAutosave();
+  }
+
+  /** Decides which pages the editor starts with: opened file, restored draft or a new map. */
+  private async initWorkspace(): Promise<void> {
+    if (!this.isNew && this.workspace.hasPages) {
+      return; // StartuppageComponent already loaded the opened file
+    }
+    // Ask at most once per page load, and only while a draft is still stored.
+    if (!this.workspace.draftPromptHandled && this.workspace.hasDraft()) {
+      this.workspace.draftPromptHandled = true;
+      const restore = await this._alertService.showConfirm(
+        'An unsaved workspace from your last session was found. Restore it, or start new? Starting new discards the saved draft.',
+        'Restore Workspace',
+        { confirm: 'Restore', cancel: 'Start new', icon: 'bi-arrow-counterclockwise' }
+      );
+      if (restore && this.workspace.restoreDraft()) {
+        return;
+      }
+      // "Start new": the old draft is gone, so the prompt does not come back.
+      this.workspace.clearDraft();
+    }
+    let root: IMindMapData = { topic: '' };
+    this.dataService.$data.pipe(take(1)).subscribe((d) => (root = d));
+    this.workspace.loadSingle(JSON.parse(JSON.stringify(root)));
+  }
+
+  /**
+   * jsMind zooms with CSS transform: scale(), which by default grows around the
+   * centre of the map. Zoomed in, the top and left halves then spill into
+   * negative scroll space and can never be scrolled to. Growing from the
+   * top-left corner instead keeps every node inside the scrollable area.
+   * Zoomed out, the default centre origin is kept, since it leaves less blank space.
+   */
+  private syncZoomOrigin() {
+    const view = this.mindMap?.view;
+    if (!view?.e_panel) return;
+    const origin = view.actualZoom > 1 ? '0 0' : '';
+    for (const child of Array.from(view.e_panel.children) as HTMLElement[]) {
+      child.style.transformOrigin = origin;
+    }
+  }
+
+  private showActivePage() {
+    const page = this.workspace.active;
+    if (!page) return;
+    this.mindMap.show(this.workspace.toMindPayload(page));
+    this.mapShown = true;
+    this.mindMap.view.setZoom(page.zoom ?? 1);
+  }
+
+  // ---------- tabs (pages) ----------
+
+  /** Tab actions are blocked while a floating node popup is open, so edits can't land in the wrong page. */
+  private blockedByEditPopup(): boolean {
+    if (this.floatingModal) {
+      this._alertService.showAlert(
+        'Please save or close the node popup (Add / Edit) before switching pages.'
+      );
+      return true;
+    }
+    return false;
+  }
+
+  selectPage(page: WorkspacePage) {
+    if (page.id === this.workspace.activeId || this.blockedByEditPopup()) return;
+    this.workspace.snapshotActive(this.mindMap);
+    this.workspace.activeId = page.id;
+    this.showActivePage();
+    this.scheduleAutosave();
+  }
+
+  addPage() {
+    if (this.blockedByEditPopup()) return;
+    this.workspace.snapshotActive(this.mindMap);
+    const page = this.workspace.newPage();
+    this.workspace.activeId = page.id;
+    this.showActivePage();
+    this.scheduleAutosave();
+  }
+
+  async closePage(page: WorkspacePage, event: Event) {
+    event.stopPropagation();
+    if (this.workspace.pages.length <= 1 || this.blockedByEditPopup()) return;
+    const confirmed = await this._alertService.showConfirm(
+      `Close page "${page.label}"? Changes to this page that were not downloaded will be lost.`,
+      'Close Page',
+      { confirm: 'Close page', icon: 'bi-x-lg' }
+    );
+    if (!confirmed) return;
+    this.workspace.snapshotActive(this.mindMap);
+    const next = this.workspace.closePage(page.id);
+    if (next) this.showActivePage();
+    this.scheduleAutosave();
+  }
+
+  trackPage(_: number, page: WorkspacePage) {
+    return page.id;
+  }
+
+  // ---------- draft autosave ----------
+
+  private scheduleAutosave() {
+    this.draftDirty = true;
+    clearTimeout(this.autosaveTimer);
+    this.autosaveTimer = setTimeout(() => this.flushAutosave(), 800);
+  }
+
+  /** Writes the draft now, but only if something changed since the last write. */
+  private flushAutosave() {
+    clearTimeout(this.autosaveTimer);
+    if (!this.draftDirty || !this.mapShown || !this.workspace.hasPages) return;
+    this.draftDirty = false;
+    this.workspace.snapshotActive(this.mindMap);
+    if (!this.workspace.saveDraft() && !this.draftWarningShown) {
+      this.draftWarningShown = true;
+      this._alertService.showAlert(
+        'Your changes could not be auto-saved in this browser. Please use Download JSON to save your work.'
+      );
     }
   }
   saveData(hdata: IHealthData) {
@@ -165,10 +282,24 @@ export class JsmindComponent implements OnInit {
       return;
     }
 
+    // Only one floating node popup (add or edit) at a time: bring the existing one back.
+    if (this.floatingModal) {
+      this.floatingModal.componentInstance.restore();
+      return;
+    }
+
+    // Floating popup: no backdrop so the mind map stays usable, and no
+    // Esc-to-close so a stray key press can't discard unsaved input.
     let modal = this._modalService.open(ModaladdhealthdataComponent, {
-      backdrop: true,
+      backdrop: false,
+      keyboard: false,
       size: 'xl',
+      windowClass: 'floating-modal',
     });
+    this.floatingModal = modal;
+    const clearFloatingModal = () => (this.floatingModal = undefined);
+    modal.result.then(clearFloatingModal, clearFloatingModal);
+
     modal.componentInstance.ancestorPath = [
       ...this.ancestorPath(selectedNode),
       selectedNode.topic,
@@ -176,13 +307,20 @@ export class JsmindComponent implements OnInit {
     modal.componentInstance.siblingTopics = this.childTopics(selectedNode);
     modal.componentInstance.parentLanguage = selectedNode.data?.language ?? '';
     modal.result.then((res: IMindMapData) => {
+      this.floatingModal = undefined;
       if (res) {
-        let isAdd = this.addNode(res);
+        // The user may have selected another node (or removed this one)
+        // while the popup was open, so always add under the node it was opened for.
+        if (!this.mindMap.get_node(selectedNode.id)) {
+          this._alertService.showAlert('The parent node no longer exists, so the new node was not added.');
+          return;
+        }
+        let isAdd = this.addNode(res, selectedNode);
         if (isAdd.isErr()) {
           this._alertService.showAlert(isAdd.unwrapErr());
         }
       }
-    });
+    }, () => {});
   }
   editNodeData() {
     let selectedNode = this.mindMap.get_selected_node();
@@ -192,12 +330,25 @@ export class JsmindComponent implements OnInit {
       return;
     }
 
+    // Only one floating node popup (add or edit) at a time: bring the existing one back.
+    if (this.floatingModal) {
+      this.floatingModal.componentInstance.restore();
+      return;
+    }
+
     const originalHavingNestedQuestion = selectedNode.data?.having_nested_question;
 
+    // Floating popup: no backdrop so the mind map stays usable, and no
+    // Esc-to-close so a stray key press can't discard unsaved edits.
     let modal = this._modalService.open(ModaledithealthdataComponent, {
-      backdrop: true,
+      backdrop: false,
+      keyboard: false,
       size: 'xl',
+      windowClass: 'floating-modal',
     });
+    this.floatingModal = modal;
+    const clearFloatingModal = () => (this.floatingModal = undefined);
+    modal.result.then(clearFloatingModal, clearFloatingModal);
 
     const strippedTopic = selectedNode.topic.replace(/<[^>]*>/g, '').trim();
     const nodeIndex = selectedNode.data?.index;
@@ -211,7 +362,14 @@ export class JsmindComponent implements OnInit {
     modal.componentInstance.parentLanguage = this.parentLanguage(selectedNode);
     modal.componentInstance.childLanguages = this.childLanguages(selectedNode);
     modal.result.then(async (res: IMindMapData) => {
+      this.floatingModal = undefined;
       if (res) {
+        // The user may have selected another node (or removed this one)
+        // while the popup was open, so always save to the node it was opened for.
+        if (!this.mindMap.get_node(selectedNode.id)) {
+          this._alertService.showAlert('The node being edited no longer exists, so the changes were not saved.');
+          return;
+        }
         if (
           originalHavingNestedQuestion !== false &&
           res.having_nested_question === false &&
@@ -230,7 +388,7 @@ export class JsmindComponent implements OnInit {
             }
           }
         }
-        let isEdit = this.editNode(res);
+        let isEdit = this.editNode(res, selectedNode);
         if (isEdit.isErr()) {
           this._alertService.showAlert(isEdit.unwrapErr());
         }
@@ -242,14 +400,14 @@ export class JsmindComponent implements OnInit {
       ? `<span class="node-index-badge">${mmData.index}</span> ${mmData.topic}`
       : mmData.topic;
   }
-  addNode(mmData: IMindMapData): Result<string, string> {
-    let selectedNode = this.mindMap.get_selected_node();
+  addNode(mmData: IMindMapData, node?: any): Result<string, string> {
+    let selectedNode = node ?? this.mindMap.get_selected_node();
     if (!selectedNode) return Err('Please Select Node');
     this.mindMap.add_node(selectedNode, mmData.id, this.getDisplayTopic(mmData), this.getMindmapAdditionalData(mmData));
     return Ok('Node Added');
   }
-  editNode(mmData: IMindMapData): Result<string, string> {
-    let selectedNode = this.mindMap.get_selected_node();
+  editNode(mmData: IMindMapData, node?: any): Result<string, string> {
+    let selectedNode = node ?? this.mindMap.get_selected_node();
     if (!selectedNode) return Err('Please Select Node');
     this.mindMap.update_node(selectedNode.id, this.getDisplayTopic(mmData));
     selectedNode.data = this.getMindmapAdditionalData(mmData);
@@ -274,38 +432,35 @@ export class JsmindComponent implements OnInit {
       this.mindMap.remove_node(selectedNode);
     }
   }
+  /** Downloads the active page only, as a single-protocol JSON file. */
   getJsonData() {
-    var mind_data = this.mindMap.get_data('node_tree');
-    var mind_name = mind_data.data.topic || mind_data.meta.name;
-    var helth_data = this.dataService.getHealthData(mind_data.data);
-    this._fileService.writeToFile(helth_data, jsMind.util.file, mind_name);
+    this.workspace.snapshotActive(this.mindMap);
+    const page = this.workspace.active;
+    if (!page) return;
+    this._fileService.writeToFile(
+      this.workspace.toHealthData(page),
+      jsMind.util.file,
+      page.label
+    );
+    // With several pages the draft still holds the others, so keep it.
+    if (this.workspace.pages.length <= 1) this.workspace.clearDraft();
   }
+  /** FHIR is generated for the active page only. */
   getFhirData() {
-    var mind_data = this.mindMap.get_data('node_tree');
-    var mind_name = mind_data.data.topic || mind_data.meta.name;
-    var helth_data = this.dataService.getHealthData(mind_data.data);
-    var protocol_data = this._fileService.getFileData(helth_data);
-    this._fhirService.writeToFile(protocol_data, jsMind.util.file, mind_name);
+    this.workspace.snapshotActive(this.mindMap);
+    const page = this.workspace.active;
+    if (!page) return;
+    var protocol_data = this._fileService.getFileData(this.workspace.toHealthData(page));
+    this._fhirService.writeToFile(protocol_data, jsMind.util.file, page.label);
   }
   handleFileInput(event: Event) {
     this.file = (event.target as HTMLInputElement).files?.item(0);
     this.readFile(this.file);
   }
   async readFile(file: File) {
-    let healthdata = await this._fileService.readFile(file);
-    let mmData = this.dataService.getMindMapData(healthdata);
-    var mind = {
-      meta: {
-        name: 'sample',
-        // author: 'hizzgdev@163.com',
-        // version: '0.2',
-      },
-      format: 'node_tree',
-      data: mmData,
-    };
-    this.mindMap.show(mind);
-    var root = this.mindMap.get_root();
-    this.mindMap.set_node_color(root.id, '#FFA500', null);
+    await this._fileService.readFile(file);
+    this.workspace.loadFromHealthData(this._fileService.getPages());
+    this.showActivePage();
   }
   zoomin() {
     this.mindMap.view.zoomIn();
@@ -334,7 +489,9 @@ export class JsmindComponent implements OnInit {
       return;
     }
     this.clipboard = this.cloneSubtree(selectedNode);
-    this._alertService.showAlert('Node copied! Select a parent node and click Paste.');
+    this._alertService.showAlert(
+      'Node copied! Select a parent node (on this page or another page tab) and click Paste.'
+    );
   }
 
   private cloneSubtree(node: any): IMindMapData {
@@ -358,6 +515,10 @@ export class JsmindComponent implements OnInit {
     const selectedNode = this.mindMap.get_selected_node();
     if (!selectedNode) {
       await this._alertService.showAlert('Please select a node to paste under');
+      return;
+    }
+    if (selectedNode.data?.having_nested_question === false) {
+      await this._alertService.showAlert('Cannot paste a nested question: the selected node has "Having Nested Question" set to false.');
       return;
     }
     this.pasteSubtree(this.clipboard, selectedNode);

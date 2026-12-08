@@ -1,5 +1,10 @@
-<app-modaldialog title="Add Data">
+<app-modaldialog
+  title="Add Data"
+  [floating]="true"
+  (layoutChanging)="form.closeOverlays()"
+>
   <app-addhealthdata
+    #form
     [ancestorPath]="ancestorPath"
     [siblingTopics]="siblingTopics"
     [parentLanguage]="parentLanguage"

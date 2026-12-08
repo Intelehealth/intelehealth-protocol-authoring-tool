@@ -1,9 +1,9 @@
-import { Component, OnInit, EventEmitter, Output, Input } from '@angular/core';
+import { Component, OnInit, EventEmitter, Output, Input, QueryList, ViewChildren } from '@angular/core';
 import { IHealthData } from '../Interfaces/ihealth-data';
 import { Result, Ok, Err } from '@sniptt/monads';
 import { FormGroup, FormControl, Validators } from '@angular/forms';
 import { AgeCompareValidator, RangeCompareValidator } from '../validators/agecomparevalidator';
-import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
+import { NgbActiveModal, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { IMindMapData } from '../Interfaces/mindmap-interface';
 import { MindmapService } from '../services/mindmap.service';
 import { ClinicalLanguageService } from '../services/clinical-language.service';
@@ -329,6 +329,26 @@ export class EdithealthdataComponent implements OnInit {
   private isOtherOption(text: string): boolean {
     const normalized = text.trim().toLowerCase();
     return normalized === 'other' || normalized === 'others' || normalized === 'other [describe]';
+  }
+
+  @ViewChildren(NgbTooltip) private tooltipRefs?: QueryList<NgbTooltip>;
+
+  /**
+   * Close popups that are drawn outside the (movable) popup window: the info
+   * tooltips live in <body>, and native select / datalist suggestion lists are
+   * drawn by the browser. Neither can follow the window, so dismiss them when
+   * it moves, resizes or minimizes.
+   */
+  closeOverlays(): void {
+    this.tooltipRefs?.forEach((t) => t.close(false));
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active !== document.body && this.hostContains(active)) {
+      active.blur();
+    }
+  }
+
+  private hostContains(el: HTMLElement): boolean {
+    return !!el.closest('app-edithealthdata');
   }
 
   ngOnInit(): void {
