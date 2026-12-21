@@ -11,8 +11,7 @@ import { FieldGuideComponent } from '../field-guide/field-guide.component';
 import { FileService } from '../services/file.service';
 import { FhirService } from '../services/fhir.service';
 import { AlertService } from '../services/alert.service';
-import { Router } from '@angular/router';
-import { take } from 'rxjs/operators';
+import { Router } from '@angular/router';import { take } from 'rxjs/operators';
 import { WorkspaceService } from '../services/workspace.service';
 import { WorkspacePage } from '../Interfaces/workspace';
 declare var jsMind: any;
@@ -209,6 +208,33 @@ export class JsmindComponent implements OnInit, AfterViewInit, OnDestroy {
 
   trackPage(_: number, page: WorkspacePage) {
     return page.id;
+  }
+
+  /**
+   * Same upload as the landing page, but the file's protocol(s) are added as new
+   * protocol tabs; the pages and progress already in the workspace are kept.
+   */
+  async uploadIntoNewPage(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.item(0);
+    input.value = ''; // allow choosing the same file again
+    if (!file || this.blockedByEditPopup()) return;
+    try {
+      await this._fileService.readFile(file);
+      this.workspace.snapshotActive(this.mindMap);
+      const first = this.workspace.appendFromHealthData(
+        this._fileService.getPages()
+      );
+      if (first) {
+        this.workspace.activeId = first.id;
+        this.showActivePage();
+        this.scheduleAutosave();
+      }
+    } catch (e) {
+      this._alertService.showAlert(
+        'This file could not be opened. Please choose a valid protocol JSON file.'
+      );
+    }
   }
 
   // ---------- draft autosave ----------

@@ -146,6 +146,25 @@
               <i class="bi bi-plus-lg"></i>
             </button>
           </li>
+          <li class="nav-item">
+            <button
+              type="button"
+              id="btnUploadPage"
+              class="nav-link page-tab page-tab-add"
+              title="Upload a protocol file into a new tab"
+              aria-label="Upload a protocol file into a new tab"
+              (click)="uploadInput.click()"
+            >
+              <i class="bi bi-upload"></i>
+            </button>
+            <input
+              #uploadInput
+              type="file"
+              accept=".json,application/json"
+              hidden
+              (change)="uploadIntoNewPage($event)"
+            />
+          </li>
         </ul>
       </div>
     </div>
