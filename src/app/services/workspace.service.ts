@@ -49,6 +49,15 @@ export class WorkspaceService {
     this.activeId = this.pages[0].id;
   }
 
+  /** Appends pages built from uploaded protocols; existing pages are kept. Returns the first new page. */
+  appendFromHealthData(protocols: IHealthData[]): WorkspacePage | undefined {
+    const added = protocols.map((p) =>
+      this.createPage(this._mindmapService.getMindMapData(p))
+    );
+    this.pages.push(...added);
+    return added[0];
+  }
+
   /** Replaces the workspace with a single page built from jsMind data. */
   loadSingle(mind: IMindMapData): void {
     this.pages = [this.createPage(mind)];
